@@ -1,0 +1,51 @@
+package qtrewired.shaders;
+
+import flixel.addons.display.FlxRuntimeShader;
+
+class ChromeShader extends FlxRuntimeShader
+{
+  public var rOffset(get, set):Array<Float>;
+
+  function get_rOffset():Array<Float>
+  {
+    return getFloatArray('rOffset');
+  }
+
+  function set_rOffset(value:Array<Float>):Array<Float>
+  {
+    return setFloatArray('rOffset', value);
+  }
+
+  public var gOffset(get, set):Array<Float>;
+
+  function get_gOffset():Array<Float>
+  {
+    return getFloatArray('gOffset');
+  }
+
+  function set_gOffset(value:Array<Float>):Array<Float>
+  {
+    return setFloatArray('gOffset', value);
+  }
+  
+  public var bOffset(get, set):Array<Float>;
+
+  function get_bOffset():Array<Float>
+  {
+    return getFloatArray('bOffset');
+  }
+
+  function set_bOffset(value:Array<Float>):Array<Float>
+  {
+    return setFloatArray('bOffset', value);
+  }
+
+  public function new(r:Array<Float> = [0, 0], g:Array<Float> = [0, 0], b:Array<Float> = [0, 0])
+  {
+    super(Assets.getText(Paths.frag('chromeShader')), null, '100');
+
+    rOffset = r;
+    gOffset = g;
+    bOffset = b;
+  }
+}

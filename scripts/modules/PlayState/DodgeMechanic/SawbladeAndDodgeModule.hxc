@@ -27,6 +27,8 @@ import StringTools;
 import funkin.save.Save;
 import funkin.Preferences;
 import funkin.util.InputUtil;
+import openfl.filters.BlurFilter;
+import flixel.FlxCamera;
 
 class SawbladeAndDodgeModule extends Module
 {
@@ -74,6 +76,10 @@ class SawbladeAndDodgeModule extends Module
     amplitude: 1.0,
     sharpness: 0.9
   };
+
+  var blurFilterGame:BlurFilter;
+  var blurFilterHUD:BlurFilter;
+  var camWarning:FlxCamera;
 
   static inline var BASE_BEAT_COOLDOWN:Int = 1;
   static inline var MIN_COOLDOWN_MS:Float = 300;
@@ -151,6 +157,16 @@ class SawbladeAndDodgeModule extends Module
     dimOverlay.zIndex = 632;
     playState.add(dimOverlay);
 
+    camWarning = new FlxCamera();
+    camWarning.bgColor = 0x00000000;
+    camWarning.scroll.x = 0;
+    camWarning.scroll.y = 0;
+    camWarning.width = Math.ceil(FlxG.width);
+    camWarning.height = Math.ceil(FlxG.height);
+    FlxG.game.addChildAt(camWarning.flashSprite, FlxG.game.getChildIndex(PlayState.instance.camCutscene.flashSprite));
+    FlxG.cameras.list.insert(FlxG.cameras.list.indexOf(PlayState.instance.camCutscene), camWarning);
+    camWarning.ID = FlxG.cameras.list.indexOf(PlayState.instance.camCutscene);
+
     warningVfx = new FunkinSprite();
     warningVfx.loadTextureAtlas("saw_mechanic/warning", "shared", {
       cacheOnLoad: true
@@ -163,7 +179,7 @@ class SawbladeAndDodgeModule extends Module
     warningVfx.animation.addByFrameLabel('2-alert-2', "alert 2 beat 2", 24, false);
     warningVfx.animation.addByFrameLabel('attack-2-1', "alert 2 attack 1", 24, false);
     warningVfx.animation.addByFrameLabel('attack-2-2', "alert 2 attack 2", 24, false);
-    warningVfx.camera = playState.camHUD;
+    warningVfx.camera = camWarning;
     warningVfx.visible = false;
     warningVfx.zIndex = 633;
     playState.add(warningVfx);
@@ -212,6 +228,16 @@ class SawbladeAndDodgeModule extends Module
    */
   function darkenScreen():Void
   {
+    if (blurFilterGame == null)
+    {
+      blurFilterGame = new BlurFilter(0, 0, 1);
+      playState.camGame.filters = [blurFilterGame];
+    }
+    if (blurFilterHUD == null)
+    {
+      blurFilterHUD = new BlurFilter(0, 0, 1);
+      playState.camHUD.filters = [blurFilterHUD];
+    }
     var blackScreen = playState.currentStage.getNamedProp("blackScreen");
     if (blackScreen != null) FlxTween.tween(blackScreen, {
       alpha: 0.3
@@ -223,10 +249,24 @@ class SawbladeAndDodgeModule extends Module
     }, 0.35, {
       ease: FlxEase.linear
     });
+    if (blurFilterGame != null) FlxTween.tween(blurFilterGame, { blurX: 6, blurY: 6 }, 0.35);
+    if (blurFilterHUD != null) FlxTween.tween(blurFilterHUD, { blurX: 5, blurY: 5 }, 0.35);
   }
 
   function undarkenScreen():Void
   {
+    if (blurFilterGame == null)
+    {
+      blurFilterGame = new BlurFilter(0, 0, 1);
+      if (playState.camGame.filters == null) playState.camGame.filters = [];
+      playState.camGame.filters.push(blurFilterGame);
+    }
+    if (blurFilterHUD == null)
+    {
+      blurFilterHUD = new BlurFilter(0, 0, 1);
+      if (playState.camHUD.filters == null) playState.camHUD.filters = [];
+      playState.camHUD.filters.push(blurFilterHUD);
+    }
     var blackScreen = playState.currentStage.getNamedProp("blackScreen");
     if (blackScreen != null) FlxTween.tween(blackScreen, {
       alpha: 0
@@ -238,6 +278,8 @@ class SawbladeAndDodgeModule extends Module
     }, 0.35, {
       ease: FlxEase.quadInOut
     });
+    if (blurFilterGame != null) FlxTween.tween(blurFilterGame, { blurX: 0, blurY: 0 }, 0.35);
+    if (blurFilterHUD != null) FlxTween.tween(blurFilterHUD, { blurX: 0, blurY: 0 }, 0.35);
   }
 
   public function playWarningStep(animName:String, offsetX:Float, offsetY:Float, showVfx:Bool = true, suffix:Int = 1):Void
@@ -411,6 +453,16 @@ class SawbladeAndDodgeModule extends Module
     GameOverSubState.musicSuffix = '-sawblade';
     GameOverSubState.blueBallSuffix = '-sawblade';
     playState.health = -1;
+    if (blurFilterGame != null)
+    {
+      blurFilterGame.blurX = 0;
+      blurFilterGame.blurY = 0;
+    }
+    if (blurFilterHUD != null)
+    {
+      blurFilterHUD.blurX = 0;
+      blurFilterHUD.blurY = 0;
+    }
     destroyAssets();
   }
 

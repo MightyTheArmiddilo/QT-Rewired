@@ -12,6 +12,15 @@ import lime.app.Application;
 import funkin.ui.FullScreenScaleMode as FSSM;
 import funkin.Conductor;
 import funkin.play.Countdown;
+import qtrewired.shaders.ChromeShader;
+import qtrewired.shaders.BloomShader;
+import openfl.filters.ShaderFilter;
+import funkin.util.ReflectUtil;
+import funkin.play.components.HealthIcon;
+import funkin.play.components.HealthIconState;
+import openfl.display.BlendMode;
+import flixel.math.FlxMath;
+using StringTools;
 
 class ObliteratedErectSong extends Song
 {
@@ -45,6 +54,31 @@ class ObliteratedErectSong extends Song
   var camFade2Triggered:Bool = false;
   var camFade3Triggered:Bool = false;
   var camFade4Triggered:Bool = false;
+
+  var doChromeBeat:Bool = false;
+  var chromeTarget:Float = 0;
+  var chromeShader:ChromeShader;
+  var chromeFilter:ShaderFilter;
+
+  var doBloomBeat:Bool = false;
+  var bloomShader:BloomShader;
+  var bloomFilter:ShaderFilter;
+
+  var doColorBeat:Bool = false;
+  var colorBeatShader:AdjustColorShader;
+  var colorBeatFilter:ShaderFilter;
+
+  var doAngleBeat:Bool = false;
+  var camAngleTarget:Float = 0;
+  var shouldCamAngleLerp:Bool = true;
+  var negativeAngleBeat:Bool = false;
+
+  var kbIconEyes:HealthIcon;
+  var iconOffsetX:Float = 0;
+  var iconOffsetY:Float = 0;
+  var iconTime:Float = 0;
+  var iconLerpX:Float = 0;
+  var iconLerpY:Float = 0;
 
   public function new()
   {
@@ -141,6 +175,40 @@ class ObliteratedErectSong extends Song
     camFade2Triggered = false;
     camFade3Triggered = false;
     camFade4Triggered = false;
+
+    FlxG.signals.preDraw.remove(preDraw);
+    FlxG.signals.preDraw.add(preDraw);
+
+    chromeShader = new ChromeShader([0, 0], [0, 0], [0, 0]);
+    chromeFilter = new ShaderFilter(chromeShader);
+
+    bloomShader = new BloomShader(0.1, 0.01, 0, 0);
+    bloomFilter = new ShaderFilter(bloomShader);
+
+    colorBeatShader = new AdjustColorShader();
+    colorBeatFilter = new ShaderFilter(colorBeatShader);
+
+    FlxG.game._filters = [colorBeatFilter, bloomFilter, chromeFilter];
+  }
+
+  function camAngleTween(angle:Float, dur:Float, ease:String, easeDir:String):Void
+  {
+    switch (ease)
+    {
+      case 'CLASSIC':
+        camAngleTarget = angle;
+        shouldCamAngleLerp = true;
+      case 'INSTANT':
+        PlayState.instance.camGame.canvas.rotation = angle;
+        shouldCamAngleLerp = false;
+      default:
+        shouldCamAngleLerp = false;
+        var durSeconds = Conductor.instance.stepLengthMs * dur / Constants.MS_PER_SEC;
+        var easeFuncName = '$ease$easeDir';
+        var easeFunc = ReflectUtil.field(FlxEase, easeFuncName);
+        if (easeFunc == null) return;
+        FlxTween.tween(PlayState.instance.camGame.canvas, { rotation: angle }, durSeconds, { ease: easeFunc });
+    }
   }
 
   override public function onSongRetry(event)
@@ -175,6 +243,37 @@ class ObliteratedErectSong extends Song
 
     event.cancel();
 
+    fillQueue();
+
+    PlayState.instance.iconP2.loadGraphic(Paths.image('icons/icon-KB-surgery'), true, 150, 150);
+    PlayState.instance.iconP2.loadAnimationOld();
+
+    kbIconEyes = new HealthIcon();
+    kbIconEyes.autoUpdate = false;
+    kbIconEyes.loadGraphic(Paths.image('icons/icon-KB-eyes'), true, 150, 150);
+    kbIconEyes.loadAnimationOld();
+    kbIconEyes.x = PlayState.instance.iconP2.x;
+    kbIconEyes.y = PlayState.instance.iconP2.y;
+    kbIconEyes.camera = PlayState.instance.camHUD;
+    kbIconEyes.blend = BlendMode.LIGHTEN;
+    kbIconEyes.zIndex = 851;
+    kbIconEyes.playAnimation(HealthIconState.Idle);
+    PlayState.instance.add(kbIconEyes);
+    PlayState.instance.refresh();
+
+    doChromeBeat = false;
+    doBloomBeat = false;
+    doColorBeat = false;
+    doAngleBeat = false;
+    shouldCamAngleLerp = true;
+    negativeAngleBeat = false;
+
+    chromeShader.rOffset[0] = 0;
+    chromeShader.bOffset[0] = 0;
+    bloomShader.brightness = 0;
+    colorBeatShader.saturation = 0;
+    colorBeatShader.contrast = 0;
+
     Countdown.stopCountdown();
     PlayState.instance.isInCountdown = true;
 
@@ -201,30 +300,380 @@ class ObliteratedErectSong extends Song
     PlayState.instance.camGame.fade(FlxColor.BLACK, 12.5, true, null, true);
   }
 
+  function fillQueue():Void
+  {
+    eventQueue = [];
+
+    newEvent(0, () -> {
+      inGhost = true;
+    });
+
+    newEvent(34, () -> {
+      var dad = PlayState.instance.currentStage.getDad();
+      if (dad != null && dad.animation.curAnim != null && dad.animation.curAnim.name == 'intro-erect')
+      {
+        dad.animation.curAnim.resume();
+      }
+    });
+
+    newEvent(112, () -> {
+      doHudFade(1, 2.5, true);
+      inGhost = false;
+    });
+
+    newEvent(192, () -> {
+      camAngleTween(1, 10, 'CLASSIC', 'InOut');
+    });
+
+    newEvent(204, () -> {
+      camAngleTween(0, 10, 'CLASSIC', 'InOut');
+    });
+
+    newEvent(224, () -> {
+      camAngleTween(0.5, 10, 'CLASSIC', 'InOut');
+    });
+
+    newEvent(228, () -> {
+      camAngleTween(1, 10, 'CLASSIC', 'InOut');
+    });
+
+    newEvent(234, () -> {
+      camAngleTween(0, 6, 'smootherStep', 'InOut');
+    });
+
+    newEvent(240, () -> {
+      camAngleTween(-1, 10, 'CLASSIC', 'InOut');
+    });
+
+    newEvent(248, () -> {
+      camAngleTween(-2, 10, 'CLASSIC', 'InOut');
+    });
+
+    newEvent(256, () -> {
+      camAngleTween(0, 10, 'CLASSIC', 'InOut');
+    });
+
+    newEvent(480, () -> {
+      camAngleTween(-0.5, 10, 'CLASSIC', 'InOut');
+    });
+
+    newEvent(494, () -> {
+      camAngleTween(0.5, 4, 'quint', 'InOut');
+    });
+
+    newEvent(512, () -> {
+      camAngleTween(-2, 10, 'elastic', 'Out');
+    });
+
+    newEvent(519, () -> {
+      camAngleTween(-2.5, 10, 'CLASSIC', 'InOut');
+    });
+
+    newEvent(528, () -> {
+      camAngleTween(0, 32, 'CLASSIC', 'InOut');
+      doChromeBeat = true;
+      doBloomBeat = true;
+      doColorBeat = true;
+      PlayState.instance.cameraBopIntensity = 1.06;
+      PlayState.instance.hudCameraZoomIntensity = 0.06;
+      PlayState.instance.cameraZoomRate = 2;
+    });
+
+    newEvent(635, () -> {
+      camAngleTween(2, 6, 'quint', 'In');
+    });
+
+    newEvent(648, () -> {
+      camAngleTween(4, 10, 'CLASSIC', 'InOut');
+    });
+
+    newEvent(656, () -> {
+      camAngleTween(0, 10, 'CLASSIC', 'InOut');
+      doChromeBeat = false;
+      doBloomBeat = false;
+      doColorBeat = false;
+      PlayState.instance.cameraZoomRate = 0;
+    });
+
+    newEvent(672, () -> {
+      camAngleTween(-2, 10, 'CLASSIC', 'InOut');
+      doChromeBeat = true;
+      doBloomBeat = true;
+      doColorBeat = true;
+      PlayState.instance.cameraZoomRate = 2;
+    });
+
+    newEvent(680, () -> {
+      camAngleTween(0, 10, 'CLASSIC', 'InOut');
+    });
+
+    newEvent(699, () -> {
+      camAngleTween(-1, 6, 'quint', 'In');
+    });
+
+    newEvent(704, () -> {
+      camAngleTween(0, 10, 'CLASSIC', 'InOut');
+    });
+
+    newEvent(712, () -> {
+      camAngleTween(2, 10, 'CLASSIC', 'InOut');
+    });
+
+    newEvent(720, () -> {
+      camAngleTween(0, 10, 'CLASSIC', 'InOut');
+    });
+
+    newEvent(776, () -> {
+      camAngleTween(2, 10, 'CLASSIC', 'InOut');
+      doChromeBeat = false;
+      doBloomBeat = false;
+      doColorBeat = false;
+      PlayState.instance.cameraZoomRate = 0;
+    });
+
+    newEvent(784, () -> {
+      camAngleTween(0, 10, 'INSTANT', 'InOut');
+      camAngleTween(0, 10, 'CLASSIC', 'InOut');
+      doChromeBeat = true;
+      doBloomBeat = true;
+      doColorBeat = true;
+      PlayState.instance.cameraZoomRate = 2;
+    });
+
+    newEvent(792, () -> {
+      camAngleTween(-2, 10, 'CLASSIC', 'InOut');
+      doChromeBeat = false;
+      doBloomBeat = false;
+      doColorBeat = false;
+      PlayState.instance.cameraZoomRate = 0;
+    });
+
+    newEvent(800, () -> {
+      camAngleTween(0, 10, 'INSTANT', 'InOut');
+      camAngleTween(0, 10, 'CLASSIC', 'InOut');
+      doChromeBeat = true;
+      doBloomBeat = true;
+      doColorBeat = true;
+      PlayState.instance.cameraZoomRate = 2;
+    });
+
+    newEvent(808, () -> {
+      camAngleTween(0, 10, 'CLASSIC', 'InOut');
+      doChromeBeat = false;
+      doBloomBeat = false;
+      doColorBeat = false;
+      PlayState.instance.cameraZoomRate = 0;
+    });
+
+    newEvent(812, () -> {
+      camAngleTween(2, 4, 'expo', 'In');
+    });
+
+    newEvent(816, () -> {
+      camAngleTween(0, 10, 'CLASSIC', 'InOut');
+      doChromeBeat = true;
+      doBloomBeat = true;
+      doColorBeat = true;
+      PlayState.instance.cameraZoomRate = 2;
+    });
+
+    newEvent(848, () -> {
+      doAngleBeat = true;
+    });
+
+    newEvent(1008, () -> {
+      doAngleBeat = false;
+    });
+
+    newEvent(1080, () -> {
+      doChromeBeat = false;
+      doBloomBeat = false;
+      doColorBeat = false;
+      PlayState.instance.cameraZoomRate = 0;
+    });
+
+    newEvent(1328, () -> {
+      if (chromeShader != null && bloomShader != null)
+      {
+        chromeShader.rOffset[0] = 0.02;
+        chromeShader.bOffset[0] = -0.02;
+        chromeTarget = 0.001;
+        bloomShader.brightness = 4;
+        colorBeatShader.saturation = 60;
+        colorBeatShader.contrast = 80;
+      }
+      PlayState.instance.cameraBopMultiplier = 1.12;
+    });
+
+    newEvent(1456, () -> {
+      camAngleTween(-1, 48, 'smootherStep', 'InOut');
+    });
+
+    newEvent(1504, () -> {
+      camAngleTween(0, 16, 'smootherStep', 'InOut');
+    });
+
+    newEvent(1528, () -> {
+      chromeTarget = 0;
+      camAngleTween(0, 10, 'CLASSIC', 'InOut');
+    });
+
+    newEvent(1584, () -> {
+      doAngleBeat = true;
+      PlayState.instance.cameraZoomRate = 1;
+    });
+
+    newEvent(1808, () -> {
+      doAngleBeat = false;
+      PlayState.instance.cameraZoomRate = 0;
+    });
+  }
+
+  function processQueue():Void
+  {
+    var eventsToRemove = [];
+
+    for (event in eventQueue)
+    {
+      if (Conductor.instance.currentStep >= event.time)
+      {
+        if (event.callback != null) event.callback();
+        eventsToRemove.push(event);
+      }
+      else
+      {
+        break;
+      }
+    }
+
+    for (event in eventsToRemove) eventQueue.remove(event);
+  }
+
+  function newEvent(time:Float, callback:Void->Void):Void
+  {
+    eventQueue.push({
+      time: time,
+      callback: callback
+    });
+  }
+
+  function preDraw():Void
+  {
+    if (FlxG.state != PlayState.instance && FlxG.state.subState != PlayState.instance)
+    {
+      FlxG.signals.preDraw.remove(preDraw);
+      return;
+    }
+    if (kbIconEyes != null && PlayState.instance.iconP2 != null && PlayState.instance.currentStage != null)
+    {
+      var kb = PlayState.instance.currentStage?.getDad();
+      var bounce = [0];
+      var anim = kb?.getCurrentAnimation()?.toLowerCase();
+
+      if (anim.contains('left')) bounce[0] = -3;
+      if (anim.contains('down')) bounce[1] = 4;
+      if (anim.contains('up')) bounce[1] = -4;
+      if (anim.contains('right')) bounce[0] = 3;
+
+      iconTime += FlxG.elapsed * (3);
+
+      iconOffsetX = (Math.sin(iconTime * 1.2) * 2) + bounce[0];
+      iconOffsetY = (Math.cos(iconTime * 0.8) * 2) + bounce[1];
+
+      iconLerpX += ((iconOffsetX - iconLerpX) / 10) * (FlxG.elapsed * 60);
+      iconLerpY += ((iconOffsetY - iconLerpY) / 10) * (FlxG.elapsed * 60);
+
+      kbIconEyes.x = PlayState.instance.iconP2?.x + iconLerpX;
+      kbIconEyes.y = PlayState.instance.iconP2?.y + iconLerpY;
+      kbIconEyes.width = PlayState.instance.iconP2?.width;
+      kbIconEyes.height = PlayState.instance.iconP2?.height;
+      kbIconEyes.offset = PlayState.instance.iconP2?.offset;
+      kbIconEyes.origin = PlayState.instance.iconP2?.origin;
+      kbIconEyes.scale = PlayState.instance.iconP2?.scale;
+
+      if (PlayState.instance.iconP2?.getCurrentAnimation() == HealthIconState.Idle) kbIconEyes.alpha = PlayState.instance.iconP2?.alpha;
+      else kbIconEyes.alpha = 0.0001;
+    }
+  }
+
   override public function onStepHit(ev)
   {
     super.onStepHit(ev);
 
-    switch (ev.step)
-    {
-      case 0:
-        inGhost = true;
-      case 34:
-        var dad = PlayState.instance.currentStage.getDad();
-        if (dad != null && dad.animation.curAnim != null && dad.animation.curAnim.name == 'intro-erect')
-        {
-          dad.animation.curAnim.resume();
-        }
+    processQueue();
 
-      case 112:
-        doHudFade(1, 2.5, true);
-        inGhost = false;
+    if (ev.step % (ev.step >= 1536 ? 4 : 8) == 0)
+    {
+      if (doChromeBeat && chromeShader != null)
+      {
+        chromeShader.rOffset[0] = 0.005;
+        chromeShader.bOffset[0] = -0.005;
+      }
+
+      if (doBloomBeat && bloomShader != null)
+      {
+        bloomShader.brightness = 2;
+      }
+
+      if (doColorBeat && colorBeatShader != null)
+      {
+        colorBeatShader.saturation = 40;
+        colorBeatShader.contrast = 60;
+      }
+
+      if (doAngleBeat)
+      {
+        PlayState.instance.camGame.canvas.rotation = camAngleTarget + (negativeAngleBeat ? -2 : 2);
+        negativeAngleBeat = !negativeAngleBeat;
+      }
     }
+  }
+
+  override public function onGameOver(e)
+  {
+    doChromeBeat = false;
+    doBloomBeat = false;
+    doColorBeat = false;
+    doAngleBeat = false;
+    shouldCamAngleLerp = true;
+    negativeAngleBeat = false;
+
+    chromeShader.rOffset[0] = 0;
+    chromeShader.bOffset[0] = 0;
+    bloomShader.brightness = 0;
+    colorBeatShader.saturation = 0;
+    colorBeatShader.contrast = 0;
+
+    super.onGameOver(e);
   }
 
   override public function onUpdate(event)
   {
     super.onUpdate(event);
+
+    processQueue();
+
+    if (chromeShader != null)
+    {
+      chromeShader.rOffset[0] += ((chromeTarget - chromeShader.rOffset[0]) / 10) * (event.elapsed * 60);
+      chromeShader.bOffset[0] += ((-chromeTarget - chromeShader.bOffset[0]) / 10) * (event.elapsed * 60);
+    }
+
+    if (bloomShader != null)
+    {
+      bloomShader.brightness += ((0 - bloomShader.brightness) / 10) * (event.elapsed * 60);
+    }
+
+    if (colorBeatShader != null)
+    {
+      colorBeatShader.saturation += ((0 - colorBeatShader.saturation) / 10) * (event.elapsed * 60);
+      colorBeatShader.contrast += ((0 - colorBeatShader.contrast) / 10) * (event.elapsed * 60);
+    }
+
+    if (shouldCamAngleLerp)
+    {
+      PlayState.instance.camGame.canvas.rotation += ((camAngleTarget - PlayState.instance.camGame.canvas.rotation) / 10) * (event.elapsed * 60);
+    }
 
     var currentTime:Float = 0;
     if (Conductor.instance != null)

@@ -1,0 +1,148 @@
+import funkin.modding.module.Module;
+import funkin.ui.mainmenu.MainMenuState;
+import funkin.ui.freeplay.FreeplayState;
+import funkin.ui.freeplay.SongMenuItem;
+import funkin.audio.FunkinSound;
+import funkin.ui.freeplay.FreeplayState;
+import funkin.ui.freeplay.SongMenuItem;
+import funkin.data.song.SongRegistry;
+import funkin.play.PlayStatePlaylist;
+import funkin.util.Constants;
+import flixel.tweens.FlxEase;
+import flixel.tweens.FlxTween;
+import flixel.util.FlxTimer;
+import funkin.ui.transition.LoadingState;
+import funkin.util.HapticUtil;
+import flixel.util.FlxColor;
+import funkin.ui.UIState;
+import qtrewired.shaders.ChromeShader;
+import openfl.filters.ShaderFilter;
+
+class ObliteratedErectCapsule extends Module {
+  var shader:ChromeShader;
+  var filter:ShaderFilter;
+
+  public function new()
+  {
+    super('ObliteratedErectCapsule', 0, { state: MainMenuState });
+  }
+  
+  function onDifficultySwitch(e)
+  {
+    for (cap in FlxG.state.subState?.grpCapsules?.members)
+    {
+      if (cap.freeplayData == null || cap.freeplayData.data == null) continue;
+      if (cap.freeplayData.data.id == "obliterated" && cap.freeplayData.curVariation == "erect")
+      {
+        cap.onConfirm = () -> onConfirm(cap);
+        break;
+      }
+    }
+  }
+
+  function onConfirm(cap:SongMenuItem)
+  {
+    FlxG.state.subState.controls.active = false;
+    FlxG.state.subState.uiStateMachine.transition(UIState.Exiting);
+
+    PlayStatePlaylist.isStoryMode = false;
+
+    var targetSongId:String = cap.freeplayData.data.id;
+    var targetSongNullable:Null<Song> = SongRegistry.instance.fetchEntry(targetSongId, {variation: FlxG.state.subState.currentVariation});
+    if (targetSongNullable == null)
+    {
+      FlxG.log.warn('WARN: could not find song with id (${targetSongId})');
+      return;
+    }
+    var targetSong:Song = targetSongNullable;
+    var targetLevelId:String = cap.freeplayData.levelId;
+    var targetInstId:String = null;
+    PlayStatePlaylist.campaignId = targetLevelId;
+
+    var targetDifficulty:SongDifficulty = targetSong.getDifficulty(FlxG.state.subState.currentDifficulty, FlxG.state.subState.currentVariation);
+    if (targetDifficulty == null)
+    {
+      FlxG.log.warn('WARN: could not find difficulty with id (${currentDifficulty})');
+      return;
+    }
+
+    if (targetInstId == null)
+    {
+      var baseInstrumentalId:String = targetSong.getBaseInstrumentalId(FlxG.state.subState.currentDifficulty, FlxG.state.subState.currentVariation);
+      targetInstId = baseInstrumentalId;
+    }
+
+    shader = new ChromeShader();
+    filter = new ShaderFilter(shader);
+		FlxG.state.subState.funnyCam.filtersEnabled = true;
+		FlxG.state.subState.funnyCam.filters.push(filter);
+		FlxTween.num(0, 0.02, 3, {ease: FlxEase.quadIn}, function(num) {
+      shader.rOffset[0] = num;
+      shader.bOffset[0] = -num;
+    });
+
+    // Visual and audio effects.
+    FunkinSound.playOnce(Paths.sound('confirmMenu'));
+    
+    for (snd in FlxG.sound.list)
+    {
+		  FlxTween.tween(snd, {pitch: 0.1}, 2, {ease: FlxEase.quadInOut});
+		  FlxTween.tween(snd, {volume: 0.0}, 2.5, {ease: FlxEase.quadInOut});	
+    }
+
+		FlxTween.tween(FlxG.sound.music, {pitch: 0.1}, 2, {ease: FlxEase.quadInOut});
+		FlxTween.tween(FlxG.sound.music, {volume: 0.0}, 2.5, {ease: FlxEase.quadInOut});	
+    
+    FlxG.state.subState.dj?.onConfirm();
+
+    cap.forcePosition();
+    cap.confirm();
+
+    FlxG.state.subState.backingCard.confirm();
+    FlxG.state.subState.fadeDots(false);
+
+    // Start vibration after half of second.
+    if (HapticUtil.hapticsAvailable)
+    {
+      new FlxTimer().start(0.5, function(tmr)
+      {
+        HapticUtil.vibrate(Constants.DEFAULT_VIBRATION_PERIOD, Constants.DEFAULT_VIBRATION_DURATION * 5, (Constants.MAX_VIBRATION_AMPLITUDE / 3) * 2.5);
+      });
+    }
+
+    new FlxTimer().start(2, function(tmr:FlxTimer)
+    {
+      FunkinSound.emptyPartialQueue();
+
+      #if FEATURE_TOUCH_CONTROLS
+      if (FlxG.state.subState.backButton != null)
+      {
+        FlxG.state.subState.backTransitioning = true;
+        FlxTween.tween(FlxG.state.subState.backButton, {alpha: 0}, 0.2, {ease: FlxEase.quadOut});
+      }
+      #end
+      FlxG.state.subState.funnyCam.fade(FlxColor.BLACK, 0.2, false, function()
+      {
+        Paths.setCurrentLevel(cap?.freeplayData?.levelId);
+        LoadingState.loadPlayState({
+          targetSong: targetSong,
+          targetDifficulty: FlxG.state.subState.currentDifficulty,
+          targetVariation: 'erect',
+          targetInstrumental: targetInstId,
+          practiceMode: false,
+          minimalMode: false,
+
+          #if FEATURE_DEBUG_FUNCTIONS
+          botPlayMode: FlxG.keys.pressed.SHIFT, mirrored: FlxG.keys.pressed.CONTROL,
+          #else
+          botPlayMode: false,
+          #end
+          // TODO: Make these an option! It's currently only accessible via chart editor.
+          // startTimestamp: 0.0,
+          // playbackRate: 0.5,
+          // botPlayMode: true,
+        }, true);
+      });
+    });
+  }
+}

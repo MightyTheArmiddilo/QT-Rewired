@@ -1,0 +1,64 @@
+package qtrewired.shaders;
+
+import flixel.addons.display.FlxRuntimeShader;
+
+class BloomShader extends FlxRuntimeShader
+{
+  public var range(get, set):Float;
+
+  function get_range():Float
+  {
+    return getFloat('funrange');
+  }
+
+  function set_range(value:Float):Float
+  {
+    return setFloat('funrange', value);
+  }
+
+  public var steps(get, set):Float;
+
+  function get_steps():Float
+  {
+    return getFloat('funsteps');
+  }
+
+  function set_steps(value:Float):Float
+  {
+    return setFloat('funsteps', value);
+  }
+  
+  public var threshold(get, set):Float;
+
+  function get_threshold():Float
+  {
+    return getFloat('funthreshhold');
+  }
+
+  function set_threshold(value:Float):Float
+  {
+    return setFloat('funthreshhold', value);
+  }
+  
+  public var brightness(get, set):Float;
+
+  function get_brightness():Float
+  {
+    return getFloat('funbrightness');
+  }
+
+  function set_brightness(value:Float):Float
+  {
+    return setFloat('funbrightness', value);
+  }
+
+  public function new(r:Float = 0.1, s:Float = 0.01, t:Float = 0, b:Float = 4)
+  {
+    super(Assets.getText(Paths.frag('BloomShader')));
+
+    range = r;
+    steps = r;
+    threshold = r;
+    brightness = r;
+  }
+}

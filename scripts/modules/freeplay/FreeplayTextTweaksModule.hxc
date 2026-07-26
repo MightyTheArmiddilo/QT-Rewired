@@ -39,6 +39,7 @@ class FreeplayTextTweaksModule extends Module
     var data = capsule.freeplayData;
     var id = (data != null) ? data.levelId : null;
 
+    // yw req
     // thanks mighty and comedy for helping me figure this out
     for (cap in FlxG.state.subState?.grpCapsules?.members)
     {
